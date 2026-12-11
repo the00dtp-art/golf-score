@@ -328,6 +328,8 @@ function HistoryList({ rounds, onSelect, onDelete }) {
 
 function TrendGraph({ rounds, activeMetric, setActiveMetric }) {
   const sorted = [...rounds].sort((a,b) => a.date.localeCompare(b.date));
+  const played45 = (r) => r.holes.map((h,i) => ({ h: h, par: r.pars[i] })).filter(x => x.par>=4 && x.h.shots.length>0);
+  const isGood = (s) => !!s && (s.rating==="○" || s.rating==="△");
   const metrics = [
     { key:"score", label:"平均スコア", color:"#63b3ed", values: sorted.map(r => r.holes.reduce((s,h) => s+hs(h), 0)) },
     { key:"parOn", label:"パーオン%", color:"#4ade80", values: sorted.map(r => { const hp = r.holes.filter(h => h.shots.length>0).length; return hp>0 ? Math.round((r.holes.filter(h => h.parOn).length/hp)*100) : 0; }) },
@@ -336,7 +338,10 @@ function TrendGraph({ rounds, activeMetric, setActiveMetric }) {
     { key:"putt", label:"総パット数", color:"#fb923c", values: sorted.map(r => r.holes.reduce((s,h) => s+(h.putts||0), 0)) },
     { key:"dbl", label:"ダブルボギー%", color:"#f87171", values: sorted.map(r => { const hp = r.holes.filter(h => hs(h)>0).length; return hp>0 ? Math.round((r.holes.filter((h,i) => hs(h)>=r.pars[i]+2).length/hp)*100) : 0; }) },
     { key:"tp", label:"3パット%", color:"#facc15", values: sorted.map(r => { const ph = r.holes.filter(h => h.putts>0).length; return ph>0 ? Math.round((r.holes.filter(h => (h.putts||0)>=3).length/ph)*100) : 0; }) },
-    { key:"tsSuccess", label:"TS成功%", color:"#4ade80", values: sorted.map(r => { const holes45 = r.holes.filter((h,i) => r.pars[i]>=4); const total = holes45.length; const success = holes45.filter(h => h.shots[0] && (h.shots[0].rating==="○" || h.shots[0].rating==="△")).length; return total>0 ? Math.round((success/total)*100) : 0; }) },
+    { key:"tsSuccess", label:"TS成功%", color:"#4ade80", values: sorted.map(r => { const t = played45(r); const ok = t.filter(x => isGood(x.h.shots[0])).length; return t.length>0 ? Math.round((ok/t.length)*100) : 0; }) },
+    { key:"secSuccess", label:"2nd成功%", color:"#34d399", values: sorted.map(r => { const t = played45(r).filter(x => !x.h.shots[0].ob && !x.h.shots[0].penalty && x.h.shots[1] && !x.h.shots[1].isPenaltyShot); const ok = t.filter(x => isGood(x.h.shots[1])).length; return t.length>0 ? Math.round((ok/t.length)*100) : 0; }) },
+    { key:"missRate", label:"ミス率%", color:"#f472b6", values: sorted.map(r => { const all = r.holes.flatMap(h => h.shots).filter(s => !s.isPenaltyShot); const ng = all.filter(s => s.rating==="×").length; return all.length>0 ? Math.round((ng/all.length)*100) : 0; }) },
+    { key:"obpen", label:"OBPEN数", color:"#fbbf24", pairs: sorted.map(r => { const all = r.holes.flatMap(h => h.shots); return [all.filter(s => s.ob).length, all.filter(s => s.penalty).length]; }), values: sorted.map(r => { const all = r.holes.flatMap(h => h.shots); return all.filter(s => s.ob).length + all.filter(s => s.penalty).length; }) },
     { key:"par4", label:"Par4平均", color:"#86efac", values: sorted.map(r => { const m = r.holes.map((h,i) => ({h,par:r.pars[i]})).filter(x => x.par===4 && hs(x.h)>0); return m.length>0 ? parseFloat((m.reduce((s,x) => s+hs(x.h),0)/m.length).toFixed(2)) : 0; }) },
     { key:"par5", label:"Par5平均", color:"#fca5a5", values: sorted.map(r => { const m = r.holes.map((h,i) => ({h,par:r.pars[i]})).filter(x => x.par===5 && hs(x.h)>0); return m.length>0 ? parseFloat((m.reduce((s,x) => s+hs(x.h),0)/m.length).toFixed(2)) : 0; }) },
   ];
@@ -352,7 +357,7 @@ function TrendGraph({ rounds, activeMetric, setActiveMetric }) {
           <button key={met.key} onClick={() => setActiveMetric(idx)} style={{ padding:"0.2rem 0.5rem", borderRadius:"12px", fontSize:"0.65rem", fontWeight:700, cursor:"pointer", background:activeMetric===idx ? met.color+"33" : "transparent", border:activeMetric===idx ? "1px solid "+met.color : "1px solid rgba(255,255,255,0.15)", color:activeMetric===idx ? met.color : "#6b7280" }}>{met.label}</button>
         ))}
       </div>
-      <div style={{ position:"relative", height:"140px" }}>
+      <div style={{ position:"relative", height:"165px" }}>
         {m.values.map((v,i) => {
           const pct = 1 - (v - minV) / range;
           const left = sorted.length === 1 ? 50 : (i / (sorted.length-1)) * 100;
@@ -360,7 +365,14 @@ function TrendGraph({ rounds, activeMetric, setActiveMetric }) {
           return (
             <div key={i} style={{ position:"absolute", left:left+"%", top:top+"px", transform:"translateX(-50%)" }}>
               <div style={{ width:"8px", height:"8px", borderRadius:"50%", background:m.color, margin:"0 auto" }} />
-              <div style={{ fontSize:"0.6rem", color:m.color, textAlign:"center", marginTop:"2px", whiteSpace:"nowrap" }}>{v}</div>
+              {m.pairs ? (
+                <div style={{ fontSize:"0.58rem", color:m.color, textAlign:"center", marginTop:"2px", whiteSpace:"nowrap", lineHeight:1.3 }}>
+                  <div>{"OB"+m.pairs[i][0]}</div>
+                  <div>{"PEN"+m.pairs[i][1]}</div>
+                </div>
+              ) : (
+                <div style={{ fontSize:"0.6rem", color:m.color, textAlign:"center", marginTop:"2px", whiteSpace:"nowrap" }}>{v}</div>
+              )}
               <div style={{ fontSize:"0.55rem", color:"#6b7280", textAlign:"center", whiteSpace:"nowrap" }}>{sorted[i].date.slice(5)}</div>
             </div>
           );
@@ -768,7 +780,8 @@ function GolfApp() {
                   </div>
                 );
               })()}
-              {rounds.length >= 2 && <TrendGraph rounds={rounds} activeMetric={activeMetric} setActiveMetric={setActiveMetric} />}
+              {rounds.length >= 1 && <TrendGraph rounds={rounds} activeMetric={activeMetric} setActiveMetric={setActiveMetric} />}
+              {rounds.length === 1 && <div style={{ color:"#6b7280", fontSize:"0.7rem", textAlign:"center", marginTop:"0.5rem" }}>2ラウンド以上保存すると推移が見えてきます</div>}
             </div>
           );
         })()}
